@@ -1,0 +1,25 @@
+﻿{
+  "product": "PDF Studio",
+  "version": "0.1.0",
+  "status": "LIMITED BETA",
+  "build_date": "2026-12-25",
+  "artifacts": {
+    "dist/PDF-Studio-0.1.0-Windows-x64.zip": {
+      "bytes": 17053902,
+      "sha256": "40b21927102e1cb3fad959b227e0476a973b9734fd2c78bc07d30cb990fc8859"
+    },
+    "dist/PDF-Studio-0.1.0-Setup.exe": {
+      "bytes": 13072465,
+      "sha256": "9F64EA392C6137CEA71C14151B4B1BFF41990DEF210D5889EE51E4FAFBA42E36"
+    },
+    "pdf-studio.exe": {
+      "bytes": 35439984,
+      "sha256": "6FF195E9B7C808F25E1C12326189A32F29DF6A0F4B5574C38B7B8CFEBEC26DD1"
+    },
+    "pdfium.dll": {
+      "bytes": 7904768,
+      "sha256": "11D98455FB929224AE006EE7FF4166ACD8E251A76BD258938E8BAF8A4458D710"
+    }
+  },
+  "evidence": "BETA_RELEASE_REPORT.md"
+}

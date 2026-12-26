@@ -1,0 +1,39 @@
+# F6 — Rencana integrasi workflow shell PDF Studio
+
+**Status: usulan, menunggu persetujuan eksplisit sebelum implementasi.** Dasar dan matriks 32 tool: [F6_AUDIT.md](F6_AUDIT.md). Rencana ini memakai Rust dan egui/eframe 0.31.1 (`eframe`), backend yang ada, F4, F5, dan launcher default legacy. Tidak memerlukan dependensi baru maupun perubahan `Cargo.toml`/`Cargo.lock`.
+
+## Urutan dan kriteria penerimaan
+
+| Subfase | Pekerjaan dan dependensi | File yang diusulkan | Gate penerimaan |
+|---|---|---|---|
+| F6.1 — Jalur workflow + Gabung | Buat state form, file picker/drop, validasi, tujuan ekspor, konfirmasi dan hasil; buktikan dengan Gabung sebelum branch ke tool lain. | `src/ui/shell/{mod,content}.rs`, modul baru `src/ui/shell/workflow.rs` | Tambah/pindah/hapus daftar; kurang dari 2 input diblokir; PDF keluaran dapat dibuka dan urutan isi benar. Uji override/default/source, input=output, target tak dapat ditulis, batal picker, batal konflik, alternatif/timpa. Hasil dan jalur sebenarnya muncul di panel dan history setelah restart. |
+| F6.2 — Pisah dan Kompres | Gunakan jalur F6.1; tambah kartu mode dan hasil sesuai tipe operasi. | `src/ui/shell/{content,workflow,page}.rs`; modul form terpisah bila konten mulai sulit dibaca | Tiga mode split menghasilkan jumlah dan halaman yang tepat; daftar multi-output hanya mencatat hasil aktual; uji nama konflik. Lossless tunggal menghasilkan PDF terbaca; tampilkan ukuran awal/akhir, termasuk ketika hasil tidak lebih kecil. |
+| F6.3 — ToolPage dan Konversi | Setelah F6.1–2, port 28 workflow generik menurut grup: organisasi/optimasi, konversi, edit lain, utilitas. Konversi menjadi pemilih arah/format yang merutekan ke form yang sama. | `src/ui/shell/{page,content,mod,workflow}.rs`, modul baru `src/ui/shell/tool_page.rs` | Semua 28 dapat dicapai dan disubmit dari form. Setiap kombinasi input yang diuji menghasilkan artefak terbaca atau laporan yang tepat sesuai matriks; dependency hilang menghasilkan pesan yang bisa ditindaklanjuti. Compare dan Validate menangani hasil tanpa file; `TIDAK VALID` tampil sebagai vonis. Tidak ada form yang hanya berfungsi lewat demo. |
+| F6.4 — PDF Editor | Setelah F6.1; pakai jalur simpan yang sama. `Tool::EditPdf` dari katalog menuju Editor; gunakan preview PDFium, navigasi halaman, zoom, dan tambah teks. Aksi edit lain menuju form yang didukung. | `src/ui/shell/{page,content,mod,workflow}.rs`, modul baru `src/ui/shell/editor.rs` | Buka PDF, loading/error yang jelas dan preview halaman benar; zoom tidak mengubah posisi data; simpan hasil ke file terpisah dan periksa posisi/teks hasil. Ganti dokumen ketika preview sedang berjalan tidak menampilkan hasil usang. Tidak ada toolbar yang menawarkan anotasi tanpa dukungan. |
+| F6.5 — Halaman pendukung dan penemuan alat | Setelah pemetaan route stabil: Dashboard, Semua Alat, Favorit, File Terbaru, Pengaturan dan Tentang. | `src/ui/shell/{content,page,mod,topbar}.rs`; `sidebar.rs` bila perlu untuk ukuran minimum | Kartu/tab menampilkan semua 32; Ctrl+K, ketik, panah/Enter dan Esc bekerja; bintang tidak membuka tool; Favorit dapat membuka alat dan bertahan setelah restart. Dashboard dan riwayat memakai record nyata; missing/multi/outputless disajikan berbeda. Pengaturan tema/folder/overwrite tetap tersimpan. |
+| F6.6 — Verifikasi terpadu | Setelah fase sebelumnya; tinjau 20 frame referensi dan semua workflow. | Tes yang berdekatan dengan modul shell; komponen yang gagal verifikasi saja | Rekam bukti per tool dan hasil, kedua tema dan ukuran, state keyboard/mouse, empty/loading/error/queue/result, restart dan launcher legacy. Tidak ada regresi F4/F5 dan tidak ada perubahan default launcher. |
+
+## Desain integrasi minimal
+
+- `Shell` tetap memegang routing, job runner, modal, store dan toast. Form menyimpan draft terpisah per tool dan mengirim aksi submit dengan snapshot `JobSpec`. Gunakan validasi dan default legacy sebagai referensi, gunakan kembali helper yang sudah ada bila perilakunya sama. Tidak perlu rewrite `App`, generalisasi semua input menjadi schema baru, atau pergantian UI framework.
+- Pakai jalur `ExportSelection`/`ExportPlan` dan preflight overwrite yang ada. Prioritas override > Settings > folder sumber, dengan pilihan sumber eksplisit. Validasi tujuan sebelum queue, jangan fallback diam-diam, jangan reset draft/tujuan karena dialog dibatalkan. Untuk tool tanpa output, jangan tampilkan ExportBar. Reset override mengikuti kontrak F5 setelah operasi.
+- Kaitkan halaman hasil ke ID job; hasil tidak boleh tertukar jika pengguna berpindah halaman ketika job masih aktif. Gunakan output aktual dari job runner untuk daftar hasil, ukuran, dan aksi buka file/folder melalui platform. Bila file dihapus setelah selesai, tampilkan keadaan hilang atau parsial. Pertahankan progres indeterminate dan penghapusan antrean; pembatalan job aktif tidak tersedia.
+- Gunakan komponen dan palette yang ada. Tambahkan hanya drop zone/daftar, kartu pilihan, ringkasan hasil, dan preview yang dibutuhkan. `src/tools.rs` hanya kandidat penyesuaian metadata jika perlu; kontrak dispatch/backend, `src/jobs.rs`, `src/overwrite.rs`, `src/store/`, `src/main.rs`, dan `src/app.rs` dipertahankan pada jalur dasar. Jika diperlukan perubahan kontrak, ajukan dengan bukti regresi sebelum mengerjakannya.
+
+## Strategi pengujian
+
+1. Per subfase jalankan `cargo fmt --check` dan `cargo test --locked` dengan APPDATA terisolasi. Gunakan `StoreManager::load_from` dan `Shell::new_with_store` untuk fixture, tanpa membersihkan data F5. Tambahkan tes untuk gap yang belum dicakup: submit form ke runner, job ID dan hasil lintas navigasi, hasil tanpa artefak, record lama dan fallback dependensi.
+2. Gunakan PDF fixture dengan halaman berlabel, gambar yang dapat didekode, dan dokumen Office lokal. Jalankan dari rute pengguna; catat tool, fixture, mode, lingkungan, hasil, jalur, ukuran, dan assertion (parse PDF, teks/urutan, field, atau validitas container). Untuk OCR/Argos/Office/HTML, catat dependensi/fallback yang benar-benar dipakai; tandai cabang tidak tersedia dan uji pesan gagal. Jalankan cabang sukses di lingkungan yang memenuhi dependensi sebelum mengklaim terverifikasi.
+3. Uji input rusak/kata sandi salah, nilai di luar batas, folder tidak valid/terkunci, collision, rollback, pengulangan klik, job antre, worker gagal, navigasi selama running. Verifikasi data lama dengan `output_files` kosong, multi-output parsial, batas 100 dan perhitungan storage. Restart dengan konfigurasi valid, hilang, corrupt dan pada kondisi gagal akses.
+4. Capture dan lakukan uji keyboard/mouse 900×600 serta 1280×800 Light/Dark; periksa panjang path, scroll, modal, focus ring, hover/pressed/disabled/warning/error, overlay bantuan, panel job dan toast. Cocokkan struktur/warna/typography dengan 20 frame; catat penyesuaian kemampuan backend. Build debug/release `--locked` dan smoke legacy tanpa flag serta shell dengan `--shell`.
+
+## Risiko dan mitigasi
+
+| Risiko | Mitigasi |
+|---|---|
+| Salah file/tujuan atau tertimpa | Snapshot saat submit, gunakan preflight F5, uji lokasi sama dengan sumber, konflik dan pemulihan output. |
+| Form shell dan legacy menyimpang | Gunakan registri dan `JobSpec` yang sama; cocokkan opsi dengan `App::build_job`; smoke legacy pada setiap perubahan yang menyentuh kode bersama. |
+| Klaim fidelitas/fitur melebihi kemampuan | Dokumentasikan lossless tunggal, PDF/A belum tersertifikasi, konversi teks dan fallback, Editor hanya fitur nyata. Perluasan kemampuan perlu keputusan tersendiri. |
+| Dependensi eksternal berbeda antar mesin | Uji cabang tersedia/tidak tersedia secara terpisah dan catat program/model yang dipakai. |
+| Preview atau status job salah/berat | Render sesuai kebutuhan, buang hasil usang, pastikan UI responsif, gunakan job ID serta uji pergantian dokumen/rute. |
+| Layout padat, data F5 hilang | Reflow dan scroll, tes kedua tema serta ukuran; jalankan semua tes melalui store terisolasi dan pertahankan format F5. |
